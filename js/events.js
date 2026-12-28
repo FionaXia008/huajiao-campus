@@ -25,22 +25,34 @@ document.addEventListener("click", (e) => {
   const a = el.dataset.do,
     n = +el.dataset.id,
     p = place(n);
+  if (walkAction(a, n)) return;
   if (a === "exit") {
     sessionStorage.removeItem("flowerRole");
-    location.href = "index.html";
+    location.href = inZone("index");
     return;
   }
   if (["filter", "pin", "clear", "close"].includes(a)) {
     pick = a === "pin" ? n : 0;
     if (a === "filter") cat = db.cats[n - 1] || "";
     if (a === "clear") {
+      onlyOpen = false;
       q = cat = "";
       $("input").value = "";
     }
     explore();
     history.replaceState(null, "", "?" + state() + "&id=" + pick);
-    if (pick && innerWidth < 900)
-      $("aside").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (pick && page === "index") {
+      const pin = $(".pin.selected"),
+        pane = $(".viewport");
+      if (pin && pane) {
+        pane.scrollLeft = pin.offsetLeft - pane.clientWidth / 2;
+        pane.scrollTop = pin.offsetTop - pane.clientHeight / 2;
+      }
+    }
+    if (pick && page === "index" && innerWidth <= 960)
+      $(
+        layer !== "campus" && navigator.onLine ? ".atlas" : "aside",
+      ).scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;
   }
   if (["fav", "stamp"].includes(a) && !admin) {
@@ -59,6 +71,7 @@ document.addEventListener("click", (e) => {
   }
   if (a === "on") p.on = !p.on;
   if (a === "del" && confirm("删除该地点及其收藏和打卡记录？留言将保留。")) {
+    if (db.itinerary) db.itinerary = db.itinerary.filter((v) => v !== n);
     db.places = db.places.filter((x) => x.id !== n);
     db.fav = db.fav.filter((x) => x !== n);
     db.stamps = db.stamps.filter((x) => x !== n);
@@ -106,7 +119,11 @@ document.addEventListener("submit", (e) => {
       return tell("账号或密码错误");
     sessionStorage.flowerRole = d.user;
     location.href =
-      d.user === "admin" ? "admin.html" : id ? url("detail", id) : "mine.html";
+      d.user === "admin"
+        ? inZone("admin")
+        : id
+          ? url("detail", id)
+          : inZone("mine");
     return;
   }
   if (e.target.id === "note") {
@@ -126,19 +143,22 @@ document.addEventListener("submit", (e) => {
     d.x = Number(d.x);
     d.y = Number(d.y);
     d.img = Number(d.img);
-    if (!(d.x >= 7 && d.x <= 93 && d.y >= 9 && d.y <= 91))
-      return tell("横坐标 7–93，纵坐标 9–91，须为数字");
+    if (!(d.x >= 4 && d.x <= 96 && d.y >= 4 && d.y <= 96))
+      return tell("横坐标 4–96，纵坐标 4–96，须为数字");
     if (
       db.places.some(
         (p) =>
           p.id !== edit &&
           (p.name === d.name ||
-            (Math.abs(p.x - d.x) < 15 && Math.abs(p.y - d.y) < 16)),
+            (Math.abs(p.x - d.x) < 8 && Math.abs(p.y - d.y) < 6)),
       )
     )
       return tell("名称重复或距离其他标记太近");
-    if (edit) Object.assign(place(edit), d);
-    else
+    if (edit) {
+      const old = place(edit);
+      if (old.x !== d.x || old.y !== d.y) delete old.node;
+      Object.assign(old, d);
+    } else
       db.places.push({
         ...d,
         id:
